@@ -54,3 +54,13 @@ demo_images/
 # `npm install` and `npm run build` in frontend/app
 frontend/app/node_modules/
 frontend/app/dist/
+
+# Kept out of this PUBLIC repo: the logbook has teammates' phone numbers and
+# emails, the TY-B sheet has every group's names and GR numbers, and the
+# EduSched files belong to a different project.
+Student LogBook*
+TY_CS_B_15.xlsx
+TY-B*.xlsx
+2.3_additions_EduSched.docx
+/figures/
+.claude/

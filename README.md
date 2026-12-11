@@ -14,6 +14,10 @@ Takes raw EEG recordings from children (resting-state eyes-open/eyes-closed, plu
 
 **This is a decision-support research tool, not a diagnostic device.** That framing is deliberate and stated everywhere in the project.
 
+## Team
+
+EDI project, group **TY-B15**, TY Computer Engineering, Division B, Vishwakarma Institute of Technology, Pune, SEM-I 2026-27. Guide: **Prof. Rahul Rathod**. Members: Anant Jadhav, Sarthak Rai, Mayank Chandak, Parag Bombatkar.
+
 ## Why YOLO, and why classification instead of detection
 
 The original idea was YOLO *object detection* — drawing bounding boxes around EEG anomalies like theta bursts or P300 latency drops. That was dropped early: those boxes would have to be generated from the same threshold rules (TBR > 3.0, P300 > 380ms) the project's own biomarker engine already uses, which means the detector would just be re-learning a rule that was already written down — no independent signal, and a guaranteed first question from any reviewer. Classification (`yolov8n-cls`) + Grad-CAM for localization avoids that circularity entirely while keeping the same "is this novel" angle: YOLO-on-spectrograms exists in other domains (confirmed against sleep-apnea EEG literature) but not, as far as we found, for pediatric ADHD specifically.
@@ -34,7 +38,7 @@ Rohani et al. (2022) — the paper this dataset comes from — got **75.8% accur
 | 1 — Data pipeline | ✅ **Complete.** `dataset_v2_small` regenerated with the topography veto active — 98 subjects, ~60,000 images, occipital alpha retention 1.000. Every known correctness issue fixed or documented |
 | 2 — Baseline model + classical features + fusion | ✅ **Complete. Seven measurements, four arms, three method families — all at chance.** AUC 0.50–0.56, every CI containing 0.5, all paired differences non-significant |
 | 3 — Grad-CAM + clinical-plausibility check | ⬜ **Cut.** Attribution on a model at AUC 0.52 would show where a coin flip looks. A Grad-CAM figure over a null result would imply the model had learned something. The live dashboard still shows the overlay, captioned as attention rather than evidence |
-| 4 — Literature review + paper writing | 🟡 Literature review drafted, including 2026 work that independently reaches the same TBR conclusion. Paper not started |
+| 4 — Literature review + report writing | ✅ Literature review and the EDI project report are complete (TY-B15, SEM-I 2026-27), including 2026 work that independently reaches the same TBR conclusion. A journal paper is not started |
 | 5 — Backend, dashboard, deployment | 🟡 **Runs end to end on a real recording** (2026-09-24): upload → preprocessing → CNN → Grad-CAM → biomarkers → dashboard. The dashboard places each prediction among 36 reference children scored through the same path (solved issue 27). Public deployment not started |
 
 **Full dataset located, discovered and processed** (`D:\ADHD-Faezeh Rohani-edf\edf (all)\`, 109 EOEC files). The 109-vs-103 count resolved to **108 usable subjects** (52 ADHD / 56 Control), with `C11121140` excluded for a malformed filename. The cohort still exceeds the paper's 103 (49/54) by five subjects, unexplained and with no demographics file shipped; results are reported on 108 with the deviation stated, noting the 75.8%/84.5% baseline was computed on 103.
@@ -342,7 +346,6 @@ needed to compute them. That remains the single most plausible explanation for
 the gap between this project's classical arm (on the 84-subject cohort: AUC
 0.556, accuracy 0.571) and Rohani et al.'s 75.8% accuracy.
 
-## What's next
 ## Pre-registered results (2026-10-28)
 
 Registered in `docs/PREREGISTRATION.md` (`baa892f`) before the Nasrabadi data were downloaded; threshold fixed in D3 (`ac7fa4b`) and analysis code committed (`5821c78`) before either was run. Decision rule: positive only if one-sided permutation p < 0.0167 **and** the 95% CI lower bound > 0.5.
@@ -361,6 +364,13 @@ Registered in `docs/PREREGISTRATION.md` (`baa892f`) before the Nasrabadi data we
 Read together: a signal can exist inside one dataset without generalising to another. The two cohorts differ in task (Go/NoGo vs. counting cartoon characters), equipment and site, and the public documentation does not rule out differences in how the two Nasrabadi groups were recorded. The positive controls showed that arousal and muscle artifact separate conditions readily. So H1a establishes discrimination *within that cohort*; it does not establish an EEG marker of ADHD.
 
 
+## What's next
+
+- P300 and behavioural features, once the VCPT stimulus coding is obtained from the dataset authors, under a registration written in advance.
+- Multi-site data with harmonised acquisition: the only design that can separate diagnosis from site.
+- EEG-specific architectures, labelled as exploratory.
+- Authentication and a restricted CORS policy before any public deployment.
+
 ## Repo layout
 
 ```
@@ -368,38 +378,49 @@ adhd-yolo/
 ├── PROJECT.md                       # full methodology and decisions; §6a indexes the §6X work IDs
 ├── PROGRESS.md                      # session-by-session log
 ├── data_pipeline/
-│   ├── preprocessing.py             # EEG loading, filtering, ICA, EC/EO split
+│   ├── preprocessing.py             # EEG loading, filtering, ICA + topography veto, EC/EO split, epoching
 │   ├── image_conversion.py          # CWT scalograms + topomaps + EC/EO coherence maps
 │   ├── subject_split.py             # subject-wise train/test/CV manifest
 │   ├── build_dataset.py             # batch driver: images across the whole cohort
-│   └── build_classical_features.py  # batch driver: classical features CSV per subject
+│   ├── build_classical_features.py  # batch driver: classical features CSV per subject
+│   └── nasrabadi.py                 # second cohort loader, for pre-registered H1a/H1b
 ├── training/
-│   ├── classical_features.py        # TBR (theta/beta ratio) biomarker computation
-│   ├── classical_baseline.py        # SVM arm, selection inside the CV loop
-│   ├── paired_comparison.py         # McNemar + paired bootstrap between arms
-│   ├── recover_fold_metrics.py      # rescore folds from saved weights, no retraining
-│   ├── verify_tbr.py                # diagnostic: TBR variant comparison (read-only)
-│   ├── sweep_muscle_threshold.py    # diagnostic: ICA muscle threshold sensitivity
 │   ├── train_yolo_cls.py            # yolov8n-cls training + subject-level evaluation
+│   ├── classical_features.py        # the 551 engineered features (TBR, band power, aperiodic, coherence)
+│   ├── classical_baseline.py        # SVM arm, selection inside the CV loop
 │   ├── fusion_classifier.py         # CNN + classical fusion meta-classifier
-│   └── significance_test.py         # bootstrap CI vs. published baselines
+│   ├── h3_riemann.py                # Riemannian tangent-space model (pre-registered H3)
+│   ├── preregistered.py             # pre-registered H1a, H1b and H2
+│   ├── results_table.py             # regenerates the headline table from committed out-of-fold files
+│   ├── paired_comparison.py         # McNemar + paired bootstrap between arms
+│   ├── significance_test.py         # bootstrap CI vs. published baselines
+│   ├── positive_control.py          # rest vs task, classical arm
+│   ├── positive_control_cnn.py      # rest vs task, CNN arms
+│   ├── qc_sensitivity.py            # results under four QC exclusion policies
+│   ├── linear_sensitivity.py        # post hoc linear model (exploratory)
+│   ├── score_reference_set.py       # scores the dashboard's 36 reference children
+│   └── ...                          # read-only diagnostics and audits (verify_*, audit_*, sweep_*)
 ├── interpretability/
 │   ├── gradcam.py                   # Grad-CAM for the trained yolov8n-cls model
-│   └── clinical_plausibility.py     # checks Grad-CAM attention against known ADHD sites
-├── models/                          # trained weights (gitignored); the demo needs yolov8n-cls-trained.pt
-├── backend/                         # FastAPI: main.py (routes), inference.py (EDF → prediction)
+│   └── clinical_plausibility.py     # attention vs known ADHD sites (not run: Phase 3 cut)
+├── backend/app/                     # FastAPI: main.py (routes), inference.py (EDF → prediction), quality.py (QC flags)
 ├── frontend/
-│   └── index.html                   # dashboard — single file, no build step
+│   ├── app/                         # React + Vite presentation dashboard, served at /app
+│   └── index.html                   # original single-file dashboard, no build step
+├── tests/                           # pytest suite, run by GitHub Actions (.github/workflows/ci.yml)
+├── models/                          # trained weights (gitignored); the demo needs yolov8n-cls-trained.pt
 ├── notebooks/                       # exploratory work
 ├── docs/
-│   ├── STUDY_GUIDE.md               # the science: EEG, spectral analysis, ML, stats  [NOT WRITTEN YET]
-│   └── jira_board.md                # epic/story breakdown
+│   ├── PREREGISTRATION.md           # hypotheses and decision rule, committed before the Nasrabadi data were downloaded
+│   ├── METHODS_DRAFT.md, RESULTS_DRAFT.md, DISCUSSION_DRAFT.md
+│   ├── jira_board.md                # epic/story breakdown
+│   └── *.csv                        # committed result files that every reported number is regenerated from
 └── docker-compose.yml               # local dev, portable to EC2 later
 ```
 
 ## Tech stack
 
-Signal processing: MNE-Python, MNE-Connectivity, PyWavelets, SciPy. ML: PyTorch, Ultralytics YOLOv8/v11, scikit-learn, XGBoost. Backend: FastAPI. Containers: Docker + docker-compose. Training: Google Colab (NVIDIA T4). Deployment: not started. Version control: GitHub with branch-per-feature + PR workflow. Project tracking: Jira.
+Signal processing: MNE-Python 1.12, MNE-Connectivity, PyWavelets, SciPy. ML: PyTorch, Ultralytics YOLOv8 (8.3.253), scikit-learn, pyRiemann, XGBoost. Backend: FastAPI + Uvicorn. Frontend: React 18 + Vite 5. Containers: Docker + docker-compose. Training: Google Colab (NVIDIA T4). Testing: pytest, plus a Docker build, in GitHub Actions CI. Deployment: local only; public deployment not started. Version control: GitHub with branch-per-feature + PR workflow. Project tracking: Jira.
 
 ## Setup
 
